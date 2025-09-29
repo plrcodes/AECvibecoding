@@ -1,0 +1,795 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PentaShell Studio: Parametric Planter Explorer</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        /* Ensures the canvas takes up the screen space elegantly */
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #000000; /* Pure Black Background */
+        }
+        #scene-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .info-box {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            max-width: 320px;
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 1rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+            /* Ensure controls are layered above the canvas */
+            z-index: 10; 
+        }
+        .slider-group {
+            margin-bottom: 0.5rem;
+        }
+        input[type=range] {
+            width: 100%;
+            cursor: grab;
+        }
+        /* Style for the minimize/maximize button icon */
+        #minimize-icon {
+            transition: transform 0.3s ease-in-out;
+        }
+        /* Rotates the icon 180 degrees when maximized */
+        #controls-content.minimized + #minimize-button #minimize-icon {
+            transform: rotate(180deg);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="scene-container"></div>
+    
+    <div class="info-box space-y-3" id="controls-box">
+        
+        <!-- Toggle Content Area: Increased max-height to 40rem (640px) to fit all 6 sliders -->
+        <div id="controls-content" class="transition-all duration-300 max-h-[40rem] opacity-100 overflow-hidden space-y-3">
+            <h2 class="text-lg font-bold text-gray-900 mb-2">PentaShell Studio</h2>
+            <p class="text-sm text-gray-700">Parametric explorer for irregular 5-sided planters.</p>
+            
+            <div class="slider-group">
+                <label for="height-slider" class="text-xs font-semibold text-gray-700 block">
+                    Height (<b>H</b>): <span id="height-value">2.00</span>
+                </label>
+                <input type="range" id="height-slider" min="0.5" max="2.0" step="0.1" value="2.0">
+            </div>
+
+            <div class="slider-group">
+                <label for="elliptical-slider" class="text-xs font-semibold text-gray-700 block">
+                    Elliptical Distortion: <span id="elliptical-value">1.00</span>
+                </label>
+                <input type="range" id="elliptical-slider" min="1.0" max="2.0" step="0.01" value="1.0">
+            </div>
+
+            <div class="slider-group">
+                <label for="distribution-slider" class="text-xs font-semibold text-gray-700 block">
+                    Radial Distribution: <span id="distribution-value">0.50</span>
+                </label>
+                <input type="range" id="distribution-slider" min="0.0" max="1.0" step="0.01" value="0.5">
+            </div>
+
+            <div class="slider-group">
+                <label for="scale-slider" class="text-xs font-semibold text-gray-700 block">
+                    Top Scale (Taper): <span id="scale-value">1.00</span>
+                </label>
+                <!-- UPDATED: Min value changed to 0.3 -->
+                <input type="range" id="scale-slider" min="0.3" max="1.5" step="0.01" value="1.0">
+            </div>
+
+            <div class="slider-group">
+                <label for="thickness-slider" class="text-xs font-semibold text-gray-700 block">
+                    Wall Thickness (<b>T</b>): <span id="thickness-value">0.10</span>
+                </label>
+                <!-- UPDATED: Max value changed to 0.15 -->
+                <input type="range" id="thickness-slider" min="0.01" max="0.15" step="0.01" value="0.1">
+            </div>
+            
+            <div class="slider-group">
+                <label for="tilt-slider" class="text-xs font-semibold text-gray-700 block">
+                    Cut Angle (Tilt, <b>θ</b>): <span id="tilt-value">0.0°</span>
+                </label>
+                <!-- UPDATED: Range changed to -25 to +25 -->
+                <input type="range" id="tilt-slider" min="-25" max="25" step="1" value="0">
+            </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center justify-between pt-1 space-x-2">
+            
+            <button id="export-button" class="flex-grow bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-150 shadow-md">
+                Download as STL
+            </button>
+            
+            <!-- RANDOMIZE BUTTON: Moved and styled blue -->
+            <button id="randomize-button" class="p-2 bg-blue-400 hover:bg-blue-500 text-white rounded-lg shadow-md transition duration-150 flex items-center justify-center w-10 h-10 font-bold text-lg">
+                🎲
+            </button>
+            
+            <!-- HELP BUTTON -->
+            <button id="help-button" class="p-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg shadow-sm transition duration-150 flex items-center justify-center w-10 h-10">
+                <span class="font-bold text-lg">?</span>
+            </button>
+
+            <button id="minimize-button" class="p-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg shadow-sm transition duration-150 flex items-center justify-center w-10 h-10">
+                <!-- SVG Icon for Minimize (Down Arrow) -->
+                <svg id="minimize-icon" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+                </svg>
+            </button>
+        </div>
+        
+        <p class="text-xs text-gray-500 mt-1">Click and drag to rotate the shape.</p>
+    </div>
+    
+    <!-- Help Modal Dialog -->
+    <div id="help-modal" class="hidden fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-2xl p-6 max-w-lg w-full transform transition-all duration-300 border-t-4 border-indigo-600">
+            <h3 class="text-2xl font-bold text-gray-900 mb-4 border-b pb-2">PentaShell Studio Help</h3>
+            
+            <div class="text-gray-700 space-y-4">
+                <p>This interactive tool allows you to create highly customized, irregular pentagonal planter geometries for aesthetic exploration or 3D printing.</p>
+                
+                <h4 class="font-semibold text-gray-800 pt-2">Control Definitions:</h4>
+                <ul class="list-disc list-inside space-y-1 text-sm">
+                    <li><strong>Height (<b>H</b>):</strong> Controls the overall height and aspect ratio of the planter.</li>
+                    <li><strong>Elliptical Distortion:</strong> Stretches the base shape along the X-axis (Width). 1.0 is a circle; values towards 2.0 create a strong ellipse.</li>
+                    <li><strong>Radial Distribution:</strong> Adds a deterministic, controlled "wonkiness" to the pentagon's edges. 0.0 is smooth; 1.0 is maximum irregularity.</li>
+                    <li><strong>Top Scale (Taper):</strong> Controls the size of the opening relative to the base. 1.0 is a straight prism; values below 1.0 taper inward.</li>
+                    <li><strong>Wall Thickness (<b>T</b>):</strong> Defines the solid thickness of the walls, rim, and bottom floor, essential for 3D printing. (Max: 0.15)</li>
+                    <li><strong>Cut Angle (Tilt, <b>θ</b>):</strong> Tilts the top opening along the X-axis, creating a slanted, asymmetrical lip. (Range: $\pm 25^{\circ}$)</li>
+                </ul>
+
+                <p class="pt-2 text-sm">Use your mouse or touch to rotate the shape. Click <strong>Download as STL</strong> to export your custom, print-ready geometry.</p>
+                
+                <!-- MOVED CREDITS BOX TO BOTTOM -->
+                <p class="text-sm italic p-3 bg-indigo-50 rounded-lg border border-indigo-200">
+                    This parametric explorer was inspired by the dynamic ceramic work of 
+                    <a href="https://www.instagram.com/brian_kritzman_design/" target="_blank" class="text-indigo-600 hover:underline font-medium">Brian Kritzman</a> 
+                    and vibe coded by 
+                    <a href="https://peterleroux.co.za" target="_blank" class="text-indigo-600 hover:underline font-medium">Peter le Roux</a>.
+                </p>
+            </div>
+
+            <div class="flex justify-end mt-6">
+                <button id="close-modal-button" class="bg-gray-700 hover:bg-gray-800 text-white font-bold py-2 px-4 rounded-lg transition duration-150">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Set up global variables
+        let scene, camera, renderer, prism; 
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        const container = document.getElementById('scene-container');
+        let PRISM_HEIGHT = 2.0; 
+        const BASE_RADIUS = 1.0;
+        
+        // Updated slider references
+        let heightSlider, ellipticalSlider, distributionSlider, scaleSlider, tiltSlider, thicknessSlider, exportButton, minimizeButton, randomizeButton;
+        let heightValueSpan, ellipticalValueSpan, distributionValueSpan, scaleValueSpan, tiltValueSpan, thicknessValueSpan; 
+
+        // --- Deterministic Randomness Setup (LCG) ---
+        let seed = 1;
+        function sRand() {
+            // LCG formula
+            seed = (seed * 9301 + 49297) % 233280;
+            return seed / 233280; // Returns a deterministic float between 0 and 1
+        }
+
+        /**
+         * Helper function to get a random value that snaps to the slider's step.
+         */
+        function getRandomValue(slider) {
+            const min = parseFloat(slider.min);
+            const max = parseFloat(slider.max);
+            const step = parseFloat(slider.step);
+            const range = max - min;
+            // Calculate the number of possible steps in the range
+            const numSteps = Math.round(range / step);
+            // Get a random step index
+            const randomStep = Math.floor(Math.random() * (numSteps + 1));
+            // Calculate the final value and fix floating point errors
+            return parseFloat((min + randomStep * step).toFixed(2));
+        }
+        
+        /**
+         * Generates the 5 vertices for the irregular pentagon in the X-Y plane.
+         * Now accepts Elliptical Factor and Radial Distribution Factor.
+         * @returns {THREE.Vector2[]} Array of 5 THREE.Vector2 points.
+         */
+        function getIrregularPentagonVertices(radius, ellipticalFactor, distributionFactor) {
+            const points = [];
+            const numSides = 5;
+            
+            // 1. Initialize the seed based on the distribution factor for consistency.
+            seed = Math.floor(distributionFactor * 233280) || 1; 
+            
+            for (let i = 0; i < numSides; i++) {
+                const angle = (i / numSides) * Math.PI * 2;
+                
+                // 2. Calculate deterministic random radial displacement (Distribution)
+                const displacement = (sRand() - 0.5) * distributionFactor * radius * 0.5;
+                const r_rand = radius + displacement;
+                
+                // 3. Calculate position on the distributed circle
+                let x_circular = r_rand * Math.cos(angle);
+                let y_circular = r_rand * Math.sin(angle);
+                
+                // 4. Apply Elliptical Distortion (stretch X-axis)
+                const x = x_circular * ellipticalFactor;
+                const y = y_circular; 
+                
+                points.push(new THREE.Vector2(x, y));
+            }
+
+            return points;
+        }
+
+
+        /**
+         * Replaces the current prism mesh with a new shell based on slider values.
+         */
+        function updatePrism() {
+            let rotationX = 0;
+            let rotationY = 0;
+
+            if (prism) {
+                // 1. Save current rotation before disposal to maintain view angle
+                rotationX = prism.rotation.x;
+                rotationY = prism.rotation.y;
+                
+                scene.remove(prism);
+                
+                // Dispose materials and geometry
+                prism.geometry.dispose();
+                prism.material.dispose();
+            }
+            
+            // Read and set the dynamic height parameter
+            PRISM_HEIGHT = parseFloat(heightSlider.value); 
+            
+            // Updated slider value reading
+            const ellipticalFactor = parseFloat(ellipticalSlider.value);
+            const distribution = parseFloat(distributionSlider.value);
+            const topScale = parseFloat(scaleSlider.value);
+            const tiltAngleDeg = parseFloat(tiltSlider.value); 
+            const wallThickness = parseFloat(thicknessSlider.value);
+            
+            const tiltAngleRad = tiltAngleDeg * Math.PI / 180; 
+            
+            // Update value spans
+            heightValueSpan.textContent = PRISM_HEIGHT.toFixed(2);
+            ellipticalValueSpan.textContent = ellipticalFactor.toFixed(2);
+            distributionValueSpan.textContent = distribution.toFixed(2);
+            scaleValueSpan.textContent = topScale.toFixed(2);
+            tiltValueSpan.textContent = `${tiltAngleDeg.toFixed(1)}°`;
+            thicknessValueSpan.textContent = wallThickness.toFixed(2);
+
+
+            // 1. Generate Base Points and Centroid (uses two distortion factors now)
+            const basePoints = getIrregularPentagonVertices(BASE_RADIUS, ellipticalFactor, distribution); 
+            const numSides = basePoints.length;
+            
+            // Calculate Centroid (approximation for radial scaling)
+            let cx = 0, cy = 0;
+            for (const p of basePoints) { cx += p.x; cy += p.y; }
+            const centroid = new THREE.Vector2(cx / numSides, cy / numSides);
+
+            // 2. Define geometry constants
+            const h = PRISM_HEIGHT / 2; 
+            const BOTTOM_Z_OUT = -h;
+            const BOTTOM_Z_IN = -h + wallThickness; 
+
+            const vertices = [];
+            const indices = [];
+
+            // --- A. Outer Vertices (0-9) ---
+            
+            // Outer Bottom (0-4)
+            for (const p of basePoints) {
+                vertices.push(p.x, p.y, BOTTOM_Z_OUT); 
+            }
+
+            // Outer Top (5-9)
+            for (const p of basePoints) {
+                const xt = p.x * topScale;
+                const yt = p.y * topScale;
+                // Tilt depends on the current x position of the point
+                const zt = h + xt * Math.tan(tiltAngleRad); 
+                vertices.push(xt, yt, zt); 
+            }
+
+            // --- B. Inner Vertices (10-19) ---
+            
+            // Inner Bottom (10-14)
+            for (let i = 0; i < numSides; i++) {
+                const p = basePoints[i];
+                
+                // Calculate position scaled inward toward the centroid for inner shape
+                const vx = p.x - centroid.x;
+                const vy = p.y - centroid.y;
+                
+                // The scaling factor must account for the elliptical distortion when calculating inner shape
+                const radialDist = Math.sqrt(vx * vx + vy * vy);
+                const scale = radialDist > 0 ? (radialDist - wallThickness) / radialDist : 1.0;
+
+                const xi = centroid.x + vx * scale;
+                const yi = centroid.y + vy * scale;
+                
+                vertices.push(xi, yi, BOTTOM_Z_IN); 
+            }
+
+            // Inner Top (15-19)
+            for (let i = 0; i < numSides; i++) {
+                const p_outer = new THREE.Vector3(vertices[i*3 + 5*3], vertices[i*3 + 5*3 + 1], vertices[i*3 + 5*3 + 2]);
+                const centroid_top = new THREE.Vector2(centroid.x * topScale, centroid.y * topScale); // Approx top centroid for scaling
+
+                // Use the outer top point to calculate the inward scaling
+                const vx = p_outer.x - centroid_top.x;
+                const vy = p_outer.y - centroid_top.y;
+                
+                const radialDist = Math.sqrt(vx * vx + vy * vy);
+                const scale = radialDist > 0 ? (radialDist - wallThickness) / radialDist : 1.0;
+                
+                const xi_top = centroid_top.x + vx * scale;
+                const yi_top = centroid_top.y + vy * scale;
+                
+                // Inner Z is the outer Z lowered by wall thickness (perpendicular to the base plane)
+                const zi_top = p_outer.z - wallThickness; 
+                
+                vertices.push(xi_top, yi_top, zi_top); 
+            }
+
+            // --- 3. Define Shell Faces (40 Triangles) ---
+
+            // Helper for adding a quad (two triangles)
+            // Expects indices in the order: BL, BR, TR, TL (CCW for outward normal)
+            function addQuad(i0, i1, i6, i5, isInner = false) {
+                if (isInner) {
+                    // Reversed winding for INWARD normal
+                    indices.push(i0, i5, i1); 
+                    indices.push(i1, i5, i6); 
+                } else {
+                    // Standard winding for OUTWARD normal
+                    indices.push(i0, i1, i6); 
+                    indices.push(i6, i5, i0); 
+                }
+            }
+
+            for (let i = 0; i < numSides; i++) {
+                const j = (i + 1) % numSides; 
+
+                // --- 1. Outer Side Walls (Outward) ---
+                addQuad(i, j, j + 5, i + 5, false); 
+                
+                // --- 2. Inner Side Walls (Inward) ---
+                addQuad(i + 10, j + 10, j + 15, i + 15, true); 
+
+                // --- 3. Vertical Floor Walls (Closes the thickness) ---
+                // Outer Bottom (i, j) -> Inner Bottom (i+10, j+10)
+                // Winding must be CW when viewed from top (to point OUTWARD horizontally from the base ring)
+                
+                // T1: Outer Left (i), Outer Right (j), Inner Right (j + 10)
+                // T2: Outer Left (i), Inner Right (j + 10), Inner Left (i + 10)
+                indices.push(i, j, j + 10); 
+                indices.push(i, j + 10, i + 10);
+
+
+                // --- 4. Top Rim (Outward/Upward) ---
+                // Outer Top (i+5, j+5) -> Inner Top (i+15, j+15)
+                // Winding to point UP (CCW)
+                // BL=i+5, BR=j+5, TR=j+15, TL=i+15
+                indices.push(i + 5, j + 5, j + 15); 
+                indices.push(j + 15, i + 15, i + 5); 
+            }
+
+            // --- 5. Inner Cavity Floor Face ---
+            
+            // Inner Cavity Bottom (Indices 10 to 14)
+            // Normal must point UP (inward, holding the soil): use CCW winding
+            indices.push(10, 11, 12, 10, 12, 13, 10, 13, 14);
+
+            // --- 6. NEW: Outer Bottom Pentagonal Face (Closes the pot) ---
+            // Uses indices 0 to 4. Normal must point DOWN (CW winding when viewed from top).
+            // T1: (0, 2, 1), T2: (0, 3, 2), T3: (0, 4, 3)
+            indices.push(0, 2, 1);
+            indices.push(0, 3, 2);
+            indices.push(0, 4, 3);
+            
+            // 4. Create Geometry
+            const geometry = new THREE.BufferGeometry();
+            geometry.setIndex(indices);
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+            geometry.computeVertexNormals();
+
+            // 5. Create new Mesh and Material
+            let material;
+            
+            // HARDCODE: Warm Neutral (Soft Terracotta)
+            material = new THREE.MeshStandardMaterial({ 
+                color: 0xBC987E, // Soft Terracotta
+                metalness: 0.0, 
+                roughness: 0.9, 
+                flatShading: true 
+            });
+
+            // --- Add Speckle Shader Code via onBeforeCompile ---
+            material.onBeforeCompile = (shader) => {
+                // UNIFORM CHANGE: Increased intensity from 0.1 to 0.4
+                shader.uniforms.speckleIntensity = { value: 0.4 }; 
+                
+                // Pass world position from vertex to fragment shader
+                shader.vertexShader = shader.vertexShader.replace(
+                    '#include <clipping_planes_pars_vertex>',
+                    `
+                    #include <clipping_planes_pars_vertex>
+                    varying vec3 vWorldPosition;
+                    `
+                );
+                shader.vertexShader = shader.vertexShader.replace(
+                    '#include <begin_vertex>',
+                    `
+                    #include <begin_vertex>
+                    vWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;
+                    `
+                );
+
+                shader.fragmentShader = shader.fragmentShader.replace(
+                    '#include <clipping_planes_pars_fragment>',
+                    `
+                    #include <clipping_planes_pars_fragment>
+                    uniform float speckleIntensity;
+                    varying vec3 vWorldPosition;
+
+                    // Simple Hash function (returns float 0.0 to 1.0)
+                    float hash1(vec3 p) {
+                        p  = fract(p * 0.3183099 + 0.1);
+                        p *= 17.0;
+                        return fract(p.x*p.y*p.z*(p.x+p.y+p.z));
+                    }
+
+                    // Simple Speckle function (adjusts base color)
+                    float speckle(vec3 p) {
+                        // SCALE CHANGE: Reduced from 100.0 to 50.0 for larger, more visible speckles
+                        vec3 scale_p = p * 50.0; 
+                        float speckle_value = hash1(floor(scale_p)); 
+                        return mix(0.0, speckleIntensity, speckle_value);
+                    }
+                    `
+                );
+
+                shader.fragmentShader = shader.fragmentShader.replace(
+                    '#include <color_fragment>',
+                    `
+                    #include <color_fragment>
+
+                    float speckle_factor = speckle(vWorldPosition);
+                    
+                    // The darkening multiplier remains 0.5
+                    float final_darkness = 1.0 - speckle_factor * 0.5;
+                    
+                    diffuseColor.rgb *= final_darkness; 
+                    `
+                );
+            };
+            // -----------------------------------------------------------------
+
+            prism = new THREE.Mesh(geometry, material);
+            
+            // 6. Apply saved rotation
+            prism.rotation.x = rotationX;
+            prism.rotation.y = rotationY;
+            
+            scene.add(prism);
+        }
+
+        /**
+         * Converts the current THREE.Mesh geometry into an ASCII STL string and triggers a download.
+         */
+        function exportSTL() {
+            if (!prism || !prism.geometry) return;
+
+            const geometry = prism.geometry;
+            const position = geometry.attributes.position.array;
+            const index = geometry.index.array;
+            
+            // Pre-calculate normals if not present (though updatePrism calls computeVertexNormals)
+            if (!geometry.attributes.normal) {
+                geometry.computeVertexNormals();
+            }
+            const normal = geometry.attributes.normal.array;
+
+            let stlString = `solid Planter\n`;
+
+            for (let i = 0; i < index.length; i += 3) {
+                const i0 = index[i] * 3;
+                const i1 = index[i + 1] * 3;
+                const i2 = index[i + 2] * 3;
+
+                // Vertices of the triangle
+                const v1 = [position[i0], position[i0 + 1], position[i0 + 2]];
+                const v2 = [position[i1], position[i1 + 1], position[i1 + 2]];
+                const v3 = [position[i2], position[i2 + 1], position[i2 + 2]];
+
+                // The normal for the face is the normal of the first vertex of the triangle in the buffer
+                const n = [normal[i0], normal[i0 + 1], normal[i0 + 2]];
+
+                // Format the facet data for ASCII STL
+                stlString += `  facet normal ${n[0].toFixed(6)} ${n[1].toFixed(6)} ${n[2].toFixed(6)}\n`;
+                stlString += `    outer loop\n`;
+                stlString += `      vertex ${v1[0].toFixed(6)} ${v1[1].toFixed(6)} ${v1[2].toFixed(6)}\n`;
+                stlString += `      vertex ${v2[0].toFixed(6)} ${v2[1].toFixed(6)} ${v2[2].toFixed(6)}\n`;
+                stlString += `      vertex ${v3[0].toFixed(6)} ${v3[1].toFixed(6)} ${v3[2].toFixed(6)}\n`;
+                stlString += `    endloop\n`;
+                stlString += `  endfacet\n`;
+            }
+
+            stlString += `endsolid Planter\n`;
+
+            // Trigger download using Blob
+            const blob = new Blob([stlString], { type: 'text/plain' });
+            
+            // FIX: Declare 'link' before using it to set 'download' property.
+            const link = document.createElement('a');
+            
+            // Set properties
+            link.href = URL.createObjectURL(blob);
+            // Updated file name to reflect new controls
+            link.download = `IrregularPlanter_E${ellipticalSlider.value}_D${distributionSlider.value}_S${scaleSlider.value}_T${tiltSlider.value}.stl`;
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        /**
+         * Randomizes all six slider values within their defined constraints.
+         * The result snaps to the slider's step value.
+         */
+        function randomizeAllSliders() {
+            // Helper to get random value snapped to step
+            const getRandomValue = (slider) => {
+                const min = parseFloat(slider.min);
+                const max = parseFloat(slider.max);
+                const step = parseFloat(slider.step);
+                const range = max - min;
+                // Calculate the number of possible steps in the range
+                const numSteps = Math.round((max - min) / step);
+                const randomStep = Math.floor(Math.random() * (numSteps + 1));
+                return parseFloat((min + randomStep * step).toFixed(2));
+            };
+
+            // Randomize all slider values
+            heightSlider.value = getRandomValue(heightSlider);
+            ellipticalSlider.value = getRandomValue(ellipticalSlider);
+            distributionSlider.value = getRandomValue(distributionSlider);
+            scaleSlider.value = getRandomValue(scaleSlider);
+            thicknessSlider.value = getRandomValue(thicknessSlider);
+            tiltSlider.value = getRandomValue(tiltSlider);
+
+            // Update the display and redraw the geometry
+            updatePrism();
+        }
+
+        /**
+         * Toggles the visibility of the control sliders.
+         */
+        function toggleInterface() {
+            const content = document.getElementById('controls-content');
+            // Using a large arbitrary value to ensure all 6 sliders fit
+            const MAX_HEIGHT_CLASS = 'max-h-[40rem]'; 
+            
+            if (content.classList.contains('minimized')) {
+                // Maximize
+                content.classList.remove('minimized');
+                content.classList.replace('max-h-0', MAX_HEIGHT_CLASS); 
+                content.classList.replace('opacity-0', 'opacity-100');
+
+            } else {
+                // Minimize
+                content.classList.add('minimized');
+                content.classList.replace(MAX_HEIGHT_CLASS, 'max-h-0'); 
+                content.classList.replace('opacity-100', 'opacity-0');
+            }
+        }
+        
+        /**
+         * Toggles the visibility of the help modal.
+         */
+        function toggleHelpModal(show) {
+            const modal = document.getElementById('help-modal');
+            modal.classList.toggle('hidden', !show);
+        }
+
+
+        /**
+         * Initializes the Three.js scene, camera, and renderer.
+         */
+        function init() {
+            // 1. Scene setup
+            scene = new THREE.Scene();
+            // Pure Black Background
+            scene.background = new THREE.Color(0x000000); 
+
+            // 2. Camera setup (Perspective Camera)
+            camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.z = 3.5;
+
+            // 3. Renderer setup
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+            
+            // 4. Lighting
+            // Adjusted intensity for both lights to deepen color and reduce flare
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.25); // Slightly darker ambient
+            scene.add(ambientLight);
+
+            const pointLight = new THREE.PointLight(0xffffff, 2.5, 100); // Slightly darker point light
+            pointLight.position.set(5, 5, 5);
+            scene.add(pointLight);
+
+            // Ground plane removal: no ground object is created or added here.
+            
+            // 5. Setup UI and Event Listeners
+            heightSlider = document.getElementById('height-slider');
+            ellipticalSlider = document.getElementById('elliptical-slider');
+            distributionSlider = document.getElementById('distribution-slider');
+            scaleSlider = document.getElementById('scale-slider'); 
+            tiltSlider = document.getElementById('tilt-slider'); 
+            thicknessSlider = document.getElementById('thickness-slider'); 
+            exportButton = document.getElementById('export-button');
+            minimizeButton = document.getElementById('minimize-button');
+            randomizeButton = document.getElementById('randomize-button'); // NEW BUTTON REFERENCE
+            
+            heightValueSpan = document.getElementById('height-value');
+            ellipticalValueSpan = document.getElementById('elliptical-value');
+            distributionValueSpan = document.getElementById('distribution-value');
+            scaleValueSpan = document.getElementById('scale-value');
+            tiltValueSpan = document.getElementById('tilt-value'); 
+            thicknessValueSpan = document.getElementById('thickness-value');
+
+            // Event listeners to redraw the geometry when controls change
+            heightSlider.addEventListener('input', updatePrism);
+            ellipticalSlider.addEventListener('input', updatePrism);
+            distributionSlider.addEventListener('input', updatePrism);
+            scaleSlider.addEventListener('input', updatePrism);
+            tiltSlider.addEventListener('input', updatePrism); 
+            thicknessSlider.addEventListener('input', updatePrism); 
+
+            // Action Listeners
+            exportButton.addEventListener('click', exportSTL);
+            minimizeButton.addEventListener('click', toggleInterface);
+            randomizeButton.addEventListener('click', randomizeAllSliders); // NEW RANDOMIZE LISTENER
+            
+            // New Modal Listeners
+            document.getElementById('help-button').addEventListener('click', () => toggleHelpModal(true));
+            document.getElementById('close-modal-button').addEventListener('click', () => toggleHelpModal(false));
+            // Close modal on outside click
+            document.getElementById('help-modal').addEventListener('click', function(e) {
+                if (e.target.id === 'help-modal') {
+                    toggleHelpModal(false);
+                }
+            });
+
+
+            // 6. Initial Draw
+            updatePrism();
+
+            // 7. Interaction Listeners
+            window.addEventListener('resize', onWindowResize, false);
+            renderer.domElement.addEventListener('mousedown', onMouseDown, false);
+            window.addEventListener('mouseup', onMouseUp, false);
+            renderer.domElement.addEventListener('mousemove', onMouseMove, false);
+            renderer.domElement.addEventListener('touchstart', onTouchStart, false);
+            window.addEventListener('touchend', onTouchEnd, false);
+            renderer.domElement.addEventListener('touchmove', onTouchMove, false);
+        }
+
+        /**
+         * Handles window resizing to keep the view responsive.
+         */
+        function onWindowResize() {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        // --- Mouse/Touch Interaction (Rotation) ---
+
+        function onMouseDown(e) {
+            isDragging = true;
+            previousMousePosition.x = e.clientX;
+            previousMousePosition.y = e.clientY;
+        }
+
+        function onMouseUp(e) {
+            isDragging = false;
+        }
+
+        function onMouseMove(e) {
+            if (!isDragging) return;
+
+            const deltaX = e.clientX - previousMousePosition.x;
+            const deltaY = e.clientY - previousMousePosition.y;
+
+            const rotationAmountY = deltaX * 0.005;
+            const rotationAmountX = deltaY * 0.005;
+
+            // Apply rotation only to the mesh (edges removed)
+            prism.rotation.y += rotationAmountY; 
+            prism.rotation.x += rotationAmountX;
+
+            previousMousePosition.x = e.clientX;
+            previousMousePosition.y = e.clientY;
+        }
+        
+        function onTouchStart(e) {
+            if (e.touches.length === 1) {
+                isDragging = true;
+                previousMousePosition.x = e.touches[0].clientX;
+                previousMousePosition.y = e.touches[0].clientY;
+            }
+        }
+
+        function onTouchEnd(e) {
+            isDragging = false;
+        }
+
+        function onTouchMove(e) {
+            if (!isDragging || e.touches.length !== 1) return;
+            e.preventDefault();
+
+            const deltaX = e.touches[0].clientX - previousMousePosition.x;
+            const deltaY = e.touches[0].clientY - previousMousePosition.y;
+            
+            const rotationAmountY = deltaX * 0.005;
+            const rotationAmountX = deltaY * 0.005;
+
+            // Apply rotation only to the mesh (edges removed)
+            prism.rotation.y += rotationAmountY; 
+            prism.rotation.x += rotationAmountX;
+
+
+            previousMousePosition.x = e.touches[0].clientX;
+            previousMousePosition.y = e.touches[0].clientY;
+        }
+
+
+        /**
+         * Animation loop
+         */
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+
+        // Start the application on window load
+        window.onload = function() {
+            init();
+            animate();
+        };
+
+    </script>
+</body>
+</html>
