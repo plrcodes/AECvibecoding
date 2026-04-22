@@ -1,0 +1,673 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PolyPark</title>
+    
+    <!-- Leaflet & Draw Plugins -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js"></script>
+    
+    <!-- Open Location Code (Plus Codes) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/openlocationcode/1.0.4/openlocationcode.min.js"></script>
+
+    <!-- Clipper.js for Advanced Geometry (Offsetting & Booleans) -->
+    <script>var module = { exports: {} }; var exports = module.exports;</script>
+    <script src="https://cdn.jsdelivr.net/npm/clipper-lib@6.4.2/clipper.js"></script>
+    <script>var ClipperLib = window.ClipperLib || module.exports.ClipperLib || module.exports || exports;</script>
+
+    <!-- Tailwind CSS for UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body, html { margin: 0; padding: 0; height: 100%; width: 100%; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #map { height: 100%; width: 100%; z-index: 1; }
+        .leaflet-draw-draw-polygon { background-color: #fff; }
+    </style>
+</head>
+<body class="relative overflow-hidden">
+
+    <!-- The Map Container -->
+    <div id="map"></div>
+
+    <!-- UI Overlay -->
+    <div class="absolute top-4 right-4 z-[1000] bg-white/95 backdrop-blur shadow-2xl rounded-xl p-5 w-80 border border-slate-200 max-h-[95vh] overflow-y-auto">
+        <div class="flex justify-between items-center mb-1">
+            <h1 class="text-xl font-bold text-slate-800">PolyPark</h1>
+            <button id="infoBtn" class="text-slate-400 hover:text-blue-600 transition-colors focus:outline-none" title="About this tool">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            </button>
+        </div>
+        <p class="text-sm text-slate-500 mb-5">Draw a polygon on the map to begin.</p>
+
+        <div class="space-y-4">
+            <!-- Algorithm Selection -->
+            <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">Algorithm Mode</label>
+                <select id="algorithmMode" class="w-full bg-slate-50 border border-slate-200 text-slate-700 rounded-lg focus:ring-blue-500 focus:border-blue-500 block p-2">
+                    <option value="sweep">Standard Grid (Sweep-Line)</option>
+                    <option value="divide">Divide & Conquer (Multi-Angle)</option>
+                    <option value="concentric">Concentric Rings (Organic)</option>
+                </select>
+            </div>
+
+            <!-- Bay Width -->
+            <div class="pt-2 border-t border-slate-200">
+                <label class="flex justify-between text-sm font-medium text-slate-700 mb-1">
+                    <span>Bay Width (m)</span>
+                    <span id="bayWValue">2.5</span>
+                </label>
+                <input type="range" id="bayW" min="2.0" max="3.5" step="0.1" value="2.5" class="w-full accent-blue-600">
+            </div>
+
+            <!-- Bay Length -->
+            <div>
+                <label class="flex justify-between text-sm font-medium text-slate-700 mb-1">
+                    <span>Bay Length (m)</span>
+                    <span id="bayLValue">5.0</span>
+                </label>
+                <input type="range" id="bayL" min="4.0" max="7.0" step="0.1" value="5.0" class="w-full accent-blue-600">
+            </div>
+
+            <!-- Aisle Width -->
+            <div>
+                <label class="flex justify-between text-sm font-medium text-slate-700 mb-1">
+                    <span>Aisle Width (m)</span>
+                    <span id="aisleWValue">7.0</span>
+                </label>
+                <input type="range" id="aisleW" min="5.0" max="10.0" step="0.5" value="7.0" class="w-full accent-blue-600">
+            </div>
+
+            <!-- Grid Angle -->
+            <div id="angleContainer" class="pt-2 border-t border-slate-200">
+                <label class="flex justify-between text-sm font-medium text-slate-700 mb-1">
+                    <span>Master Angle</span>
+                    <span id="angleValue">0°</span>
+                </label>
+                <input type="range" id="angle" min="0" max="180" step="1" value="0" class="w-full accent-blue-600">
+            </div>
+
+            <!-- Toggles -->
+            <div class="pt-3 border-t border-slate-200 space-y-2">
+                <label class="flex items-center space-x-2 text-sm font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="perimeterBays" checked class="rounded text-blue-600 focus:ring-blue-500 w-4 h-4">
+                    <span>Enable Perimeter Bays</span>
+                </label>
+                <label class="flex items-center space-x-2 text-sm font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="perimeterRoute" checked class="rounded text-blue-600 focus:ring-blue-500 w-4 h-4">
+                    <span>Enable Ring Road</span>
+                </label>
+                <label class="flex items-center space-x-2 text-sm font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="centralSpine" checked class="rounded text-blue-600 focus:ring-blue-500 w-4 h-4">
+                    <span>Enable Central Spine</span>
+                </label>
+            </div>
+
+            <button id="optimizeBtn" class="mt-4 w-full py-2 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1">
+                Auto-Optimize
+            </button>
+
+            <!-- Stats -->
+            <div class="mt-4 p-4 bg-slate-50 rounded-lg border border-slate-100 flex items-center justify-between">
+                <span class="text-sm font-semibold text-slate-600">Total Bays:</span>
+                <span id="bayCount" class="text-2xl font-bold text-blue-600">0</span>
+            </div>
+
+            <button id="exportBtn" class="w-full py-2 px-4 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-lg shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-slate-500 focus:ring-offset-1 flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                Export DXF (CAD)
+            </button>
+        </div>
+    </div>
+
+    <!-- Info Modal -->
+    <div id="infoModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[2000] hidden flex items-center justify-center">
+        <div class="bg-white rounded-xl shadow-2xl p-6 max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto border border-slate-100">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-slate-800">About this Tool</h2>
+                <button id="closeModalBtn" class="text-slate-400 hover:text-slate-600 focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div class="space-y-4 text-sm text-slate-600 leading-relaxed">
+                <p class="font-medium text-slate-800 text-base">This is a proof of concept tool designed to explore parking layout algorithms and web-based drawing tools.</p>
+                <hr class="border-slate-100">
+                <h3 class="font-semibold text-slate-800 text-base">How the Algorithms Work</h3>
+                
+                <div>
+                    <span class="font-semibold text-blue-600">Standard Grid (Sweep-Line):</span>
+                    <p>The industry standard for basic layouts. It projects an infinite grid of parallel parking rows and aisles at a specific angle, then acts as a "cookie cutter" using your drawn boundary to discard any bays that don't fit.</p>
+                </div>
+
+                <div>
+                    <span class="font-semibold text-blue-600">Divide & Conquer (Multi-Angle):</span>
+                    <p>Best for L-shaped or irregular plots. It calculates the longest axis of your site and mathematically slices the polygon into two simpler shapes. It then runs the sweep-line algorithm on both halves independently to find the optimal angle for each section.</p>
+                </div>
+
+                <div>
+                    <span class="font-semibold text-blue-600">Concentric Rings (Organic):</span>
+                    <p>Ideal for curved or organic boundaries. Using advanced boolean geometry, it iteratively shrinks the outer boundary wall inward, projecting continuous rings of parking that follow the exact contours of your site.</p>
+                </div>
+                
+                <div class="mt-4 p-3 bg-slate-50 rounded-lg border border-slate-100">
+                    <p class="text-xs text-slate-500 italic text-center">✨ Vibe coded with Gemini 3.1 Pro</p>
+                </div>
+            </div>
+            <div class="mt-6 pt-4 border-t border-slate-100 flex justify-between items-center">
+                <div class="text-sm text-slate-500">
+                    v1.0.0 &middot; <a href="https://peterleroux.co.za" target="_blank" class="text-blue-600 hover:underline transition-colors">peterleroux.co.za</a>
+                </div>
+                <button id="closeModalBtnBottom" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-lg transition-colors focus:outline-none">Got it</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        // --- 1. Map Initialization ---
+        const map = L.map('map').setView([-26.138, 28.243], 18);
+
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 20
+        }).addTo(map);
+
+        const drawnItems = new L.FeatureGroup();
+        map.addLayer(drawnItems);
+
+        const drawControl = new L.Control.Draw({
+            draw: {
+                polygon: {
+                    allowIntersection: false,
+                    shapeOptions: { color: '#94a3b8', fillColor: '#475569', fillOpacity: 0.4 }
+                },
+                polyline: false, circle: false, rectangle: false, marker: false, circlemarker: false
+            },
+            edit: { featureGroup: drawnItems, edit: false, remove: true }
+        });
+        map.addControl(drawControl);
+
+        // --- 2. State & Engine ---
+        let currentPolygonCoords = null;
+        let parkingLayer = null;
+        let exportData = { boundary: [], bays: [], centerLat: null, centerLon: null };
+
+        map.on(L.Draw.Event.CREATED, function (event) {
+            drawnItems.clearLayers();
+            drawnItems.addLayer(event.layer);
+            currentPolygonCoords = event.layer.toGeoJSON().geometry.coordinates[0];
+            generateParking();
+        });
+
+        map.on(L.Draw.Event.DELETED, function () {
+            currentPolygonCoords = null;
+            if (parkingLayer) map.removeLayer(parkingLayer);
+            document.getElementById('bayCount').innerText = '0';
+            exportData = { boundary: [], bays: [], centerLat: null, centerLon: null };
+        });
+
+        // --- 3. UI Bindings ---
+        const inputs = ['bayW', 'bayL', 'aisleW', 'angle'];
+        inputs.forEach(id => {
+            document.getElementById(id).addEventListener('input', (e) => {
+                if(id === 'angle') document.getElementById('angleValue').innerText = e.target.value + '°';
+                else document.getElementById(id + 'Value').innerText = e.target.value;
+                generateParking();
+            });
+        });
+
+        document.getElementById('algorithmMode').addEventListener('change', (e) => {
+            document.getElementById('angleContainer').style.opacity = e.target.value === 'sweep' ? '1' : '0.4';
+            generateParking();
+        });
+
+        const toggles = ['perimeterBays', 'perimeterRoute', 'centralSpine'];
+        toggles.forEach(id => document.getElementById(id).addEventListener('change', generateParking));
+
+        document.getElementById('optimizeBtn').addEventListener('click', optimizeLayout);
+        document.getElementById('exportBtn').addEventListener('click', exportToDXF);
+
+        // Info Modal Logic
+        const infoModal = document.getElementById('infoModal');
+        const toggleModal = (show) => infoModal.classList.toggle('hidden', !show);
+        
+        document.getElementById('infoBtn').addEventListener('click', () => toggleModal(true));
+        document.getElementById('closeModalBtn').addEventListener('click', () => toggleModal(false));
+        document.getElementById('closeModalBtnBottom').addEventListener('click', () => toggleModal(false));
+        infoModal.addEventListener('click', (e) => { if (e.target === infoModal) toggleModal(false); });
+
+        // --- 4. Central Configuration ---
+        function getConfig() {
+            return {
+                bayW: parseFloat(document.getElementById('bayW').value),
+                bayL: parseFloat(document.getElementById('bayL').value),
+                aisleW: parseFloat(document.getElementById('aisleW').value),
+                angleDeg: parseFloat(document.getElementById('angle').value),
+                mode: document.getElementById('algorithmMode').value,
+                perimeterBays: document.getElementById('perimeterBays').checked,
+                perimeterRoute: document.getElementById('perimeterRoute').checked,
+                centralSpine: document.getElementById('centralSpine').checked
+            };
+        }
+
+        // --- 5. Core Generator Router ---
+        function generateParking() {
+            if (!currentPolygonCoords) return;
+            const config = getConfig();
+            const result = computeLayout(config);
+            
+            exportData = {
+                boundary: result.localPoly,
+                bays: result.validBaysMetric,
+                centerLat: result.centerLat,
+                centerLon: result.centerLon
+            };
+
+            renderLayout(result.validBaysLatLon);
+        }
+
+        // --- Coordinate Conversion Setup ---
+        function getCoordinateContext(coords) {
+            let sumLat = 0, sumLon = 0;
+            coords.forEach(c => { sumLon += c[0]; sumLat += c[1]; });
+            const centerLon = sumLon / coords.length;
+            const centerLat = sumLat / coords.length;
+
+            const metersPerDegreeLat = 111320;
+            const metersPerDegreeLon = 111320 * Math.cos(centerLat * Math.PI / 180);
+
+            return {
+                centerLon, centerLat,
+                toLocal: (lon, lat) => [(lon - centerLon) * metersPerDegreeLon, (lat - centerLat) * metersPerDegreeLat],
+                toLatLon: (x, y) => [(x / metersPerDegreeLon) + centerLon, (y / metersPerDegreeLat) + centerLat]
+            };
+        }
+
+        function computeLayout(config) {
+            const ctx = getCoordinateContext(currentPolygonCoords);
+            const localPoly = currentPolygonCoords.map(c => ctx.toLocal(c[0], c[1]));
+
+            let validBaysMetric = [];
+
+            // Route to selected algorithm
+            if (config.mode === 'sweep') {
+                validBaysMetric = runSweepLine(localPoly, config.angleDeg * Math.PI / 180, config);
+            } else if (config.mode === 'divide') {
+                validBaysMetric = runDivideAndConquer(localPoly, config);
+            } else if (config.mode === 'concentric') {
+                validBaysMetric = runConcentricRings(localPoly, config);
+            }
+
+            let validBaysLatLon = validBaysMetric.map(bay => bay.map(p => ctx.toLatLon(p[0], p[1])));
+            return { validBaysLatLon, validBaysMetric, localPoly, centerLat: ctx.centerLat, centerLon: ctx.centerLon };
+        }
+
+        // --- ALGORITHM 1: Standard Sweep Line ---
+        function runSweepLine(poly, angleRad, config) {
+            let bays = [];
+            
+            if (config.perimeterBays) {
+                bays.push(...generatePerimeterBays(poly, config));
+            }
+
+            let maxR = 0;
+            poly.forEach(lc => {
+                const r = Math.sqrt(lc[0]*lc[0] + lc[1]*lc[1]);
+                if (r > maxR) maxR = r;
+            });
+            maxR += Math.max(config.bayW, config.bayL, config.aisleW) * 2;
+
+            let gridBayClearance = config.perimeterBays ? (config.bayL + config.aisleW) : (config.perimeterRoute ? config.aisleW : 0);
+            let gridAccessClearance = config.perimeterBays ? config.bayL : 0; 
+
+            const moduleHeight = config.aisleW + (config.bayL * 2);
+            let startY = -maxR;
+
+            while (startY < maxR) {
+                const tyS = startY + config.aisleW; const tyE = tyS + config.bayL;
+                const byS = tyE; const byE = byS + config.bayL;
+
+                const placeX = (x) => {
+                    const bT = [ [x, tyS], [x + config.bayW, tyS], [x + config.bayW, tyE], [x, tyE] ];
+                    const aT = [ [x, startY], [x + config.bayW, startY], [x + config.bayW, tyS], [x, tyS] ];
+                    const bB = [ [x, byS], [x + config.bayW, byS], [x + config.bayW, byE], [x, byE] ];
+                    const aB = [ [x, byE], [x + config.bayW, byE], [x + config.bayW, byE + config.aisleW], [x, byE + config.aisleW] ];
+
+                    processGridBay(bT, aT, poly, angleRad, bays, gridBayClearance, gridAccessClearance);
+                    processGridBay(bB, aB, poly, angleRad, bays, gridBayClearance, gridAccessClearance);
+                };
+
+                let sx = config.centralSpine ? config.aisleW / 2 : 0;
+                while (sx < maxR) { placeX(sx); sx += config.bayW; }
+
+                sx = config.centralSpine ? (-config.aisleW / 2 - config.bayW) : -config.bayW;
+                while (sx > -maxR) { placeX(sx); sx -= config.bayW; }
+
+                startY += moduleHeight;
+            }
+            return bays;
+        }
+
+        // --- ALGORITHM 2: Divide & Conquer (Bisection) ---
+        function runDivideAndConquer(poly, config) {
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            poly.forEach(p => {
+                if (p[0]<minX) minX=p[0]; if (p[0]>maxX) maxX=p[0];
+                if (p[1]<minY) minY=p[1]; if (p[1]>maxY) maxY=p[1];
+            });
+
+            let box1, box2;
+            if ((maxX - minX) > (maxY - minY)) { // Vertical split
+                let midX = (minX + maxX) / 2;
+                box1 = [[minX-10, minY-10], [midX, minY-10], [midX, maxY+10], [minX-10, maxY+10]];
+                box2 = [[midX, minY-10], [maxX+10, minY-10], [maxX+10, maxY+10], [midX, maxY+10]];
+            } else { // Horizontal split
+                let midY = (minY + maxY) / 2;
+                box1 = [[minX-10, minY-10], [maxX+10, minY-10], [maxX+10, midY], [minX-10, midY]];
+                box2 = [[minX-10, midY], [maxX+10, midY], [maxX+10, maxY+10], [minX-10, maxY+10]];
+            }
+
+            let poly1s = clipPoly(poly, box1);
+            let poly2s = clipPoly(poly, box2);
+
+            let combinedBays = [];
+
+            // Sweep independently to find best local angle
+            [...poly1s, ...poly2s].forEach(subPoly => {
+                if (subPoly.length < 3) return;
+                let bestBays = [];
+                let maxCount = -1;
+                
+                // Fast sweep (5 degree steps)
+                for(let a = 0; a < 180; a += 5) { 
+                    let testBays = runSweepLine(subPoly, a * Math.PI/180, config);
+                    if (testBays.length > maxCount) { maxCount = testBays.length; bestBays = testBays; }
+                }
+                combinedBays.push(...bestBays);
+            });
+            return combinedBays;
+        }
+
+        function clipPoly(poly, box) {
+            let subj = new ClipperLib.Paths();
+            subj.push(poly.map(p => ({X: Math.round(p[0]*1000), Y: Math.round(p[1]*1000)})));
+            let clip = new ClipperLib.Paths();
+            clip.push(box.map(p => ({X: Math.round(p[0]*1000), Y: Math.round(p[1]*1000)})));
+
+            let cpr = new ClipperLib.Clipper();
+            cpr.AddPaths(subj, ClipperLib.PolyType.ptSubject, true);
+            cpr.AddPaths(clip, ClipperLib.PolyType.ptClip, true);
+            let solution = new ClipperLib.Paths();
+            cpr.Execute(ClipperLib.ClipType.ctIntersection, solution, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+
+            return solution.map(path => path.map(p => [p.X/1000, p.Y/1000]));
+        }
+
+        // --- ALGORITHM 3: Concentric Rings (Medial Axis Approximation) ---
+        function runConcentricRings(poly, config) {
+            let combinedBays = [];
+            let paths = [poly.map(p => ({X: Math.round(p[0]*1000), Y: Math.round(p[1]*1000)}))];
+            
+            // First pass (Depth 0)
+            if (config.perimeterBays) {
+                combinedBays.push(...generatePerimeterBays(poly, config));
+            }
+
+            // Inward offset loop
+            let offsetStep = -(config.bayL + config.aisleW) * 1000;
+            let currentOffset = 0;
+            
+            // If perimeter bays are off but route is on, respect the first gap
+            if(!config.perimeterBays && config.perimeterRoute) {
+                currentOffset = -(config.aisleW) * 1000;
+                let coFirst = new ClipperLib.ClipperOffset();
+                coFirst.AddPaths(paths, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon);
+                let firstSol = new ClipperLib.Paths();
+                coFirst.Execute(firstSol, currentOffset);
+                paths = firstSol;
+                
+                paths.forEach(solPath => {
+                    let subPoly = solPath.map(p => [p.X/1000, p.Y/1000]);
+                    combinedBays.push(...generatePerimeterBays(subPoly, config));
+                });
+            }
+
+            // Dig deeper
+            for (let i = 1; i < 15; i++) {
+                currentOffset -= Math.abs(offsetStep);
+                let co = new ClipperLib.ClipperOffset();
+                let basePaths = [poly.map(p => ({X: Math.round(p[0]*1000), Y: Math.round(p[1]*1000)}))];
+                co.AddPaths(basePaths, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon);
+                
+                let solution = new ClipperLib.Paths();
+                co.Execute(solution, currentOffset);
+
+                if (solution.length === 0) break; // Core reached
+
+                solution.forEach(solPath => {
+                    let subPoly = solPath.map(p => [p.X/1000, p.Y/1000]);
+                    combinedBays.push(...generatePerimeterBays(subPoly, config));
+                });
+            }
+
+            return combinedBays;
+        }
+
+        // --- Geometry Helpers ---
+        function generatePerimeterBays(poly, config) {
+            let pBays = [];
+            let pts = poly.slice();
+            if (pts.length > 0 && pts[0][0] === pts[pts.length-1][0] && pts[0][1] === pts[pts.length-1][1]) pts.pop();
+
+            // Segment Simplification
+            let simplified = [pts[0]];
+            for (let i = 1; i < pts.length; i++) {
+                let prev = simplified[simplified.length - 1];
+                let curr = pts[i];
+                let next = pts[(i + 1) % pts.length];
+                
+                let dx1 = curr[0]-prev[0], dy1 = curr[1]-prev[1];
+                let dx2 = next[0]-curr[0], dy2 = next[1]-curr[1];
+                let len1 = Math.sqrt(dx1*dx1 + dy1*dy1);
+                let len2 = Math.sqrt(dx2*dx2 + dy2*dy2);
+                
+                if (len1 > 0.01 && len2 > 0.01) {
+                    let dot = (dx1*dx2 + dy1*dy2) / (len1 * len2);
+                    if (dot > 0.995) continue; 
+                }
+                simplified.push(curr);
+            }
+            pts = simplified;
+
+            // Generate Perimeter Blocks
+            for (let i = 0; i < pts.length; i++) {
+                let p1 = pts[i]; let p2 = pts[(i + 1) % pts.length];
+                let dx = p2[0] - p1[0]; let dy = p2[1] - p1[1];
+                let len = Math.sqrt(dx*dx + dy*dy);
+                
+                if (len < config.bayW) continue;
+                
+                let ux = dx / len; let uy = dy / len;
+                let nx = -uy; let ny = ux;
+                let midX = p1[0] + dx/2; let midY = p1[1] + dy/2;
+                
+                if (!pointInPolygon([midX + nx * 0.5, midY + ny * 0.5], poly)) { nx = uy; ny = -ux; }
+
+                let numBays = Math.floor(len / config.bayW);
+                let remainder = len - (numBays * config.bayW);
+                let startX = p1[0] + (remainder/2) * ux;
+                let startY = p1[1] + (remainder/2) * uy;
+
+                for (let b = 0; b < numBays; b++) {
+                    let bx = startX + b * config.bayW * ux; let by = startY + b * config.bayW * uy;
+
+                    let c1 = [bx, by]; let c2 = [bx + config.bayW * ux, by + config.bayW * uy];
+                    let c3 = [c2[0] + config.bayL * nx, c2[1] + config.bayL * ny]; let c4 = [c1[0] + config.bayL * nx, c1[1] + config.bayL * ny];
+                    let bay = [c1, c2, c3, c4];
+                    
+                    let cx = (c1[0]+c2[0]+c3[0]+c4[0])/4; let cy = (c1[1]+c2[1]+c3[1]+c4[1])/4;
+                    let shrunkBay = bay.map(c => [c[0]*0.95 + cx*0.05, c[1]*0.95 + cy*0.05]);
+
+                    let a1 = c4; let a2 = c3;
+                    let a3 = [c3[0] + config.aisleW * nx, c3[1] + config.aisleW * ny]; let a4 = [c4[0] + config.aisleW * nx, c4[1] + config.aisleW * ny];
+                    let access = [a1, a2, a3, a4];
+                    let acx = (a1[0]+a2[0]+a3[0]+a4[0])/4; let acy = (a1[1]+a2[1]+a3[1]+a4[1])/4;
+                    let shrunkAccess = access.map(c => [c[0]*0.90 + acx*0.10, c[1]*0.90 + acy*0.10]);
+                    
+                    let inside = true;
+                    for (let c of bay) { if (!pointInPolygon([c[0]*0.98 + cx*0.02, c[1]*0.98 + cy*0.02], poly)) { inside = false; break; } }
+
+                    let overlap = false;
+                    if (inside) {
+                        for (let existing of pBays) {
+                            if (polysIntersect(shrunkBay, existing.shrunkBay) || 
+                                polysIntersect(shrunkAccess, existing.shrunkBay) || 
+                                polysIntersect(shrunkBay, existing.shrunkAccess)) { overlap = true; break; }
+                        }
+                    }
+                    if (inside && !overlap) pBays.push({ bay: bay, shrunkBay: shrunkBay, access: access, shrunkAccess: shrunkAccess, raw: bay });
+                }
+            }
+            return pBays.map(pb => pb.raw);
+        }
+
+        function processGridBay(bayCorners, accessCorners, poly, angleRad, metricList, bayClearance, accessClearance) {
+            const rotatedBay = bayCorners.map(p => rotatePoint(p[0], p[1], angleRad));
+            const rotatedAccess = accessCorners.map(p => rotatePoint(p[0], p[1], angleRad));
+
+            let inside = true;
+            for (let p of rotatedBay) {
+                if (!pointInPolygon(p, poly) || (bayClearance > 0 && distToPolygon(p, poly) < (bayClearance - 0.1))) { inside = false; break; }
+            }
+
+            if (inside) {
+                for (let p of rotatedAccess) {
+                    if (!pointInPolygon(p, poly) || (accessClearance > 0 && distToPolygon(p, poly) < (accessClearance - 0.1))) { inside = false; break; }
+                }
+            }
+            if (inside) metricList.push(rotatedBay);
+        }
+
+        // --- Rendering & Optimization ---
+        function renderLayout(validBays) {
+            if (parkingLayer) map.removeLayer(parkingLayer);
+            const geojsonFeatures = validBays.map(bay => ({ type: "Feature", geometry: { type: "Polygon", coordinates: [[...bay, bay[0]]] } }));
+            parkingLayer = L.geoJSON(geojsonFeatures, { style: { color: "#ffffff", weight: 1.5, fillColor: "#ffffff", fillOpacity: 0.15 } }).addTo(map);
+            document.getElementById('bayCount').innerText = validBays.length;
+        }
+
+        function optimizeLayout() {
+            if (!currentPolygonCoords) return;
+            const btn = document.getElementById('optimizeBtn');
+            const originalText = btn.innerText;
+            btn.innerText = "Calculating...";
+            btn.classList.add('opacity-70', 'cursor-not-allowed');
+            btn.disabled = true;
+
+            setTimeout(() => {
+                const config = getConfig();
+                if (config.mode === 'sweep') {
+                    let bestAngle = 0, maxBays = -1;
+                    // Test full 180 degrees
+                    for (let a = 0; a < 180; a++) {
+                        let testConfig = { ...config, angleDeg: a };
+                        const result = computeLayout(testConfig);
+                        if (result.validBaysLatLon.length > maxBays) {
+                            maxBays = result.validBaysLatLon.length; 
+                            bestAngle = a; 
+                        }
+                    }
+                    // Apply best configuration and re-render
+                    document.getElementById('angle').value = bestAngle;
+                    document.getElementById('angleValue').innerText = bestAngle + '°';
+                    generateParking(); 
+                } else {
+                    // Divide & Concentric modes auto-calculate internally
+                    generateParking();
+                }
+                
+                btn.innerText = originalText;
+                btn.classList.remove('opacity-70', 'cursor-not-allowed');
+                btn.disabled = false;
+            }, 50);
+        }
+
+        // --- DXF EXPORT ENGINE ---
+        function exportToDXF() {
+            if (!exportData.boundary.length || !exportData.bays.length) { alert("Please draw a polygon boundary first."); return; }
+
+            let minX = Infinity, minY = Infinity;
+            exportData.boundary.forEach(p => { if (p[0] < minX) minX = p[0]; if (p[1] < minY) minY = p[1]; });
+            exportData.bays.forEach(bay => { bay.forEach(p => { if (p[0] < minX) minX = p[0]; if (p[1] < minY) minY = p[1]; }); });
+
+            let dxf = "0\nSECTION\n2\nENTITIES\n";
+
+            function addPolyline(points, layer) {
+                dxf += `0\nPOLYLINE\n8\n${layer}\n66\n1\n70\n1\n10\n0.0\n20\n0.0\n30\n0.0\n`;
+                points.forEach(p => {
+                    let x_mm = (p[0] - minX) * 1000, y_mm = (p[1] - minY) * 1000;
+                    dxf += `0\nVERTEX\n8\n${layer}\n10\n${x_mm.toFixed(2)}\n20\n${y_mm.toFixed(2)}\n30\n0.0\n`;
+                });
+                dxf += `0\nSEQEND\n8\n${layer}\n`;
+            }
+
+            addPolyline(exportData.boundary, "SITE_BOUNDARY");
+            exportData.bays.forEach(bay => addPolyline(bay, "PARKING_BAYS"));
+            dxf += "0\nENDSEC\n0\nEOF\n";
+
+            let filename = "parking layout.dxf";
+            if (typeof OpenLocationCode !== 'undefined' && OpenLocationCode && typeof OpenLocationCode.encode === 'function' && exportData.centerLat !== null && exportData.centerLon !== null) {
+                const plusCode = OpenLocationCode.encode(exportData.centerLat, exportData.centerLon, 10);
+                filename = `parking layout ${plusCode}.dxf`;
+            }
+
+            const blob = new Blob([dxf], { type: "application/dxf" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a"); a.href = url; a.download = filename;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+        }
+
+        // --- Math & Collision Utilities ---
+        function rotatePoint(x, y, angle) { return [ x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle) ]; }
+        function pointInPolygon(point, vs) {
+            const x = point[0], y = point[1]; let inside = false;
+            for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+                const xi = vs[i][0], yi = vs[i][1], xj = vs[j][0], yj = vs[j][1];
+                const intersect = ((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+                if (intersect) inside = !inside;
+            } return inside;
+        }
+        function distToPolygon(p, poly) {
+            let min = Infinity;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                let d = pDistance(p[0], p[1], poly[i][0], poly[i][1], poly[j][0], poly[j][1]);
+                if (d < min) min = d;
+            } return min;
+        }
+        function pDistance(x, y, x1, y1, x2, y2) {
+            var A = x - x1, B = y - y1, C = x2 - x1, D = y2 - y1;
+            var dot = A * C + B * D, len_sq = C * C + D * D, param = -1;
+            if (len_sq != 0) param = dot / len_sq;
+            var xx, yy;
+            if (param < 0) { xx = x1; yy = y1; } else if (param > 1) { xx = x2; yy = y2; } else { xx = x1 + param * C; yy = y1 + param * D; }
+            return Math.sqrt((x - xx)*(x - xx) + (y - yy)*(y - yy));
+        }
+        function linesIntersect(a1, a2, b1, b2) {
+            const ccw = (A, B, C) => (C[1]-A[1])*(B[0]-A[0]) > (B[1]-A[1])*(C[0]-A[0]);
+            return (ccw(a1, b1, b2) !== ccw(a2, b1, b2)) && (ccw(a1, a2, b1) !== ccw(a1, a2, b2));
+        }
+        function polysIntersect(polyA, polyB) {
+            for (let i=0; i<4; i++) {
+                for (let j=0; j<4; j++) { if (linesIntersect(polyA[i], polyA[(i+1)%4], polyB[j], polyB[(j+1)%4])) return true; }
+            }
+            let cA = [(polyA[0][0]+polyA[2][0])/2, (polyA[0][1]+polyA[2][1])/2];
+            let cB = [(polyB[0][0]+polyB[2][0])/2, (polyB[0][1]+polyB[2][1])/2];
+            return pointInPolygon(cA, polyB) || pointInPolygon(cB, polyA);
+        }
+
+    </script>
+</body>
+</html>
