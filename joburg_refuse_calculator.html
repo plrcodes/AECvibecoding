@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Joburg Refuse Area Calculator</title>
+  
+  <!-- External Libraries -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <style>
+    :root {
+      --bg-main: #f8fafc;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+      --primary: #059669;
+      --primary-dark: #047857;
+      --primary-light: #ecfdf5;
+      --primary-faint: #d1fae5;
+      --border: #e2e8f0;
+      --white: #ffffff;
+      --danger: #ef4444;
+      --danger-dark: #b91c1c;
+      --success: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1.5;
+    }
+
+    .app-container {
+      min-height: 100vh;
+      padding: 1.5rem;
+    }
+
+    .main-wrapper {
+      max-width: 900px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* Header Styles */
+    .header {
+      background-color: var(--primary-dark);
+      color: var(--white);
+      padding: 1.5rem;
+      border-radius: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    .header-titles h1 {
+      font-size: 1.5rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .header-link {
+      color: #a7f3d0;
+      text-decoration: underline;
+      font-size: 0.875rem;
+      margin-top: 0.25rem;
+      display: inline-block;
+      transition: color 0.2s;
+    }
+
+    .header-link:hover {
+      color: var(--white);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      background-color: var(--primary);
+      color: var(--white);
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 0.5rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s, opacity 0.2s;
+      font-family: inherit;
+    }
+
+    .btn:hover:not(:disabled) {
+      background-color: #047857;
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn.icon-only {
+      padding: 0.5rem;
+      background-color: rgba(255, 255, 255, 0.1);
+    }
+
+    .btn.icon-only:hover {
+      background-color: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Layout Grid */
+    .layout-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      align-items: stretch;
+    }
+
+    .column-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* Cards */
+    .card {
+      background-color: var(--white);
+      border: 1px solid var(--border);
+      padding: 1.5rem;
+      border-radius: 1rem;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+
+    .card.highlight {
+      background-color: var(--primary-light);
+      border-color: var(--primary-faint);
+      height: 100%;
+    }
+
+    .card-title {
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .card.highlight .card-title {
+      color: #064e3b;
+      font-size: 1.25rem;
+      margin-bottom: 1.5rem;
+    }
+
+    /* Form Inputs */
+    .input-group {
+      margin-bottom: 1rem;
+    }
+
+    .input-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 0.25rem;
+    }
+
+    .label {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      display: block;
+    }
+
+    .label-hint {
+      font-size: 0.75rem;
+      color: #94a3b8;
+    }
+
+    .input-wrapper {
+      position: relative;
+    }
+
+    .input-field {
+      width: 100%;
+      padding: 0.5rem 1rem;
+      background-color: var(--bg-main);
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      font-family: inherit;
+      font-size: 1rem;
+      color: var(--text-main);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .input-field:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-faint);
+    }
+
+    .input-suffix {
+      position: absolute;
+      right: 1rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #94a3b8;
+      font-size: 0.875rem;
+      pointer-events: none;
+    }
+
+    /* Results Display */
+    .project-overview {
+      margin-bottom: 1.5rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid var(--primary-faint);
+      display: none; /* hidden by default */
+    }
+
+    .section-subtitle {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #065f46;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .project-overview p {
+      font-size: 1.125rem;
+      font-weight: 500;
+      color: #064e3b;
+    }
+
+    .results-section {
+      margin-bottom: 1.5rem;
+    }
+
+    .breakdown-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.875rem;
+      color: #047857;
+      margin-bottom: 0.5rem;
+    }
+
+    .empty-state {
+      font-size: 0.875rem;
+      color: #059669;
+      opacity: 0.7;
+      font-style: italic;
+      margin-bottom: 0.75rem;
+    }
+
+    .summary-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.75rem 1rem;
+      background-color: rgba(255, 255, 255, 0.6);
+      border-radius: 0.5rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .summary-box.solid {
+      background-color: var(--white);
+      border: 1px solid var(--border);
+    }
+
+    .summary-box.pass {
+      background-color: var(--primary);
+      color: var(--white);
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+    }
+
+    .summary-box.fail {
+      background-color: var(--danger);
+      color: var(--white);
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+    }
+
+    .summary-label {
+      font-weight: 600;
+      color: inherit;
+    }
+
+    .summary-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .summary-value span {
+      font-size: 0.875rem;
+      font-weight: 400;
+      opacity: 0.9;
+    }
+
+    .footer-note {
+      font-size: 0.75rem;
+      color: #059669;
+      margin-top: 0.75rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.25rem;
+    }
+
+    .footer-note i {
+      flex-shrink: 0;
+      margin-top: 0.125rem;
+    }
+
+    /* Modal Styles */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(2px);
+      display: none; /* hidden by default */
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 1rem;
+      animation: fadeIn 0.2s ease-out;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal-content {
+      background-color: var(--white);
+      border-radius: 1rem;
+      width: 100%;
+      max-width: 500px;
+      padding: 2rem;
+      box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1);
+      position: relative;
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 1.5rem;
+      right: 1.5rem;
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+
+    .modal-close:hover { color: var(--text-main); }
+    
+    .modal-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .modal-body {
+      font-size: 0.95rem;
+      color: #334155;
+    }
+
+    .modal-body p { margin-bottom: 1rem; }
+    .modal-body ul { margin-left: 1.5rem; margin-bottom: 1.5rem; }
+    .modal-body li { margin-bottom: 0.5rem; }
+    .modal-body a { color: var(--primary); text-decoration: none; font-weight: 500; }
+    .modal-body a:hover { text-decoration: underline; }
+    .modal-divider { border: none; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: scale(0.95); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 768px) {
+      .layout-grid { grid-template-columns: 1fr; }
+      .header { flex-direction: column; align-items: flex-start; }
+      .header-actions { width: 100%; justify-content: flex-end; }
+    }
+
+    /* Print Specifics */
+    @media print {
+      .no-print { display: none !important; }
+      .app-container { padding: 0; background-color: var(--white); }
+      .header { background: transparent; color: black; padding: 0; margin-bottom: 2rem; box-shadow: none; border-bottom: 2px solid #ccc; border-radius: 0; padding-bottom: 1rem; }
+      .header-titles h1 { color: black; }
+      .header-link { color: #555; text-decoration: none; }
+      .card { border-color: #ccc; box-shadow: none; break-inside: avoid; margin-bottom: 1rem; }
+      .layout-grid { display: block; }
+      .column-stack { display: block; }
+      .card.highlight { background-color: transparent; border-color: #ccc; }
+      .card.highlight .card-title { color: black; }
+      .summary-box { background-color: transparent; border: 1px solid #ccc; }
+      .summary-box.pass { background-color: #e6f4ea !important; color: #0d652d !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .summary-box.fail { background-color: #fce8e6 !important; color: #c5221f !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-container">
+    <div class="main-wrapper" id="contentRef">
+      
+      <!-- Header -->
+      <header class="header">
+        <div class="header-titles">
+          <h1>
+            <i data-lucide="calculator" width="28" height="28"></i>
+            Joburg Refuse Area Calculator
+          </h1>
+          <a href="https://pikitup.co.za/waste-management-guidelines/" target="_blank" rel="noopener noreferrer" class="header-link">
+            Based on Pikitup Waste Management Guidelines (June 2014)
+          </a>
+        </div>
+        
+        <div class="header-actions no-print" data-html2canvas-ignore="true">
+          <button id="btn-download" class="btn" title="Save as PDF document">
+            <i data-lucide="download" width="18" height="18"></i>
+            Download PDF
+          </button>
+
+          <button id="btn-help" class="btn icon-only" title="How this tool works">
+            <i data-lucide="help-circle" width="20" height="20"></i>
+          </button>
+        </div>
+      </header>
+
+      <div class="layout-grid">
+        <!-- Input Section (Left Column) -->
+        <div class="column-stack" style="width: 100%;">
+          
+          <!-- Site Details -->
+          <div class="card">
+            <h2 class="card-title">
+              <i data-lucide="map-pin" width="20" height="20" color="var(--primary)"></i>
+              Site Details
+            </h2>
+            <div class="input-group">
+              <div class="input-header">
+                <label class="label">Erf Number</label>
+              </div>
+              <input type="text" id="input-erf" class="input-field" placeholder="e.g. 406">
+            </div>
+            <div class="input-group">
+              <div class="input-header">
+                <label class="label">Township</label>
+              </div>
+              <input type="text" id="input-township" class="input-field" placeholder="e.g. Industria">
+            </div>
+          </div>
+
+          <!-- Gross Floor Areas -->
+          <div class="card">
+            <h2 class="card-title">
+              <i data-lucide="building-2" width="20" height="20" color="var(--primary)"></i>
+              Gross Floor Areas (m²)
+            </h2>
+            
+            <div class="input-group">
+              <div class="input-header">
+                <label class="label">Factory</label>
+                <span class="label-hint" title="Generation Factor">factor: 0.472707</span>
+              </div>
+              <div class="input-wrapper">
+                <input type="number" step="any" id="area-factory" class="input-field area-input" placeholder="0">
+                <span class="input-suffix">m²</span>
+              </div>
+            </div>
+
+            <div class="input-group">
+              <div class="input-header">
+                <label class="label">Warehouse</label>
+                <span class="label-hint" title="Generation Factor">factor: 0.379058</span>
+              </div>
+              <div class="input-wrapper">
+                <input type="number" step="any" id="area-warehouse" class="input-field area-input" placeholder="0">
+                <span class="input-suffix">m²</span>
+              </div>
+            </div>
+
+            <div class="input-group">
+              <div class="input-header">
+                <label class="label">Residential</label>
+                <span class="label-hint" title="Generation Factor">factor: 0.1425</span>
+              </div>
+              <div class="input-wrapper">
+                <input type="number" step="any" id="area-residential" class="input-field area-input" placeholder="0">
+                <span class="input-suffix">m²</span>
+              </div>
+            </div>
+
+            <div class="input-group">
+              <div class="input-header">
+                <label class="label">Offices</label>
+                <span class="label-hint" title="Generation Factor">factor: 0.2258</span>
+              </div>
+              <div class="input-wrapper">
+                <input type="number" step="any" id="area-offices" class="input-field area-input" placeholder="0">
+                <span class="input-suffix">m²</span>
+              </div>
+            </div>
+
+            <div class="input-group">
+              <div class="input-header">
+                <label class="label">Shops</label>
+                <span class="label-hint" title="Generation Factor">factor: 0.92353</span>
+              </div>
+              <div class="input-wrapper">
+                <input type="number" step="any" id="area-shops" class="input-field area-input" placeholder="0">
+                <span class="input-suffix">m²</span>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Design Proposal -->
+          <div class="card">
+            <h2 class="card-title">
+              <i data-lucide="maximize" width="20" height="20" color="var(--primary)"></i>
+              Design Proposal
+            </h2>
+            <div class="input-group">
+              <div class="input-header">
+                <label class="label">Actual Provided Refuse Area</label>
+              </div>
+              <div class="input-wrapper">
+                <input type="number" step="any" id="input-actual" class="input-field" placeholder="e.g. 15">
+                <span class="input-suffix">m²</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Results Section (Right Column) -->
+        <div class="column-stack">
+          <div class="card highlight">
+            <h2 class="card-title">
+              <i data-lucide="trash-2" width="24" height="24" color="var(--primary)"></i>
+              Waste Management Requirements
+            </h2>
+
+            <div id="project-overview" class="project-overview">
+              <h3 class="section-subtitle">Project</h3>
+              <p id="project-text"></p>
+            </div>
+
+            <div class="results-section">
+              <h3 class="section-subtitle">Estimated Volume</h3>
+              
+              <div id="breakdown-list" style="margin-bottom: 1rem;">
+                <p class="empty-state" id="empty-state">Enter floor areas to see breakdown</p>
+              </div>
+              
+              <div class="summary-box">
+                <span class="summary-label" style="color: #064e3b;">Total Volume Generated</span>
+                <span class="summary-value" style="color: #047857;">
+                  <span id="out-volume">0.00</span> <span>m³/week</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="results-section">
+              <h3 class="section-subtitle">Receptacle Requirements</h3>
+              <div class="summary-box">
+                <span class="summary-label" style="color: #064e3b;">240L Wheeled Bins</span>
+                <span class="summary-value" style="font-size: 1.5rem; color: #047857;" id="out-bins">0</span>
+              </div>
+              <p class="footer-note">
+                <i data-lucide="info" width="14" height="14"></i>
+                Calculated at roughly 4 bins per 1m³ of uncompacted waste (rounded up).
+              </p>
+            </div>
+
+            <div class="results-section" style="margin-top: auto; padding-top: 1.5rem; border-top: 1px solid var(--primary-faint);">
+              <h3 class="section-subtitle">
+                <i data-lucide="maximize" width="16" height="16"></i>
+                Storage Area Compliance
+              </h3>
+              
+              <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+                <div class="summary-box">
+                  <span class="summary-label" style="color: #064e3b;">Minimum Required</span>
+                  <span class="summary-value" style="color: #047857;">
+                    <span id="out-req-area">0</span> <span>m²</span>
+                  </span>
+                </div>
+                
+                <div class="summary-box">
+                  <span class="summary-label" style="color: #064e3b;">Actual Provided</span>
+                  <span class="summary-value" style="color: #047857;">
+                    <span id="out-actual-area">0</span> <span>m²</span>
+                  </span>
+                </div>
+
+                <!-- Dynamic Compliance Box -->
+                <div id="compliance-box" class="summary-box solid no-print" style="color: var(--text-muted);">
+                  <span id="compliance-label" class="summary-label">Status</span>
+                  <div id="compliance-value" class="summary-value">
+                    <span style="font-size: 1.125rem;">Awaiting Input</span>
+                  </div>
+                </div>
+
+              </div>
+
+              <p class="footer-note">
+                <i data-lucide="info" width="14" height="14"></i>
+                Requires 1 square metre of floor area per 240L bin. Area must be walled (1.8m high) with a 1.2m solid door, wash-down gully, and tap. Make additional provision for recycling storage.
+              </p>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="help-modal" class="modal-overlay">
+    <div class="modal-content">
+      <button id="btn-close-help" class="modal-close" aria-label="Close">
+        <i data-lucide="x" width="24" height="24"></i>
+      </button>
+      <h2 class="modal-title">
+        <i data-lucide="help-circle" width="24" height="24" color="var(--primary)"></i>
+        How this tool works
+      </h2>
+      <div class="modal-body">
+        <p>This calculator automatically applies the generation factors specified in the <strong>Pikitup Waste Management Guidelines (June 2014)</strong>.</p>
+        <ul>
+          <li><strong>Volume:</strong> Generation Factor × Gross Floor Area / 100</li>
+          <li><strong>Receptacles:</strong> Requires 4 × 240L bins per 1m³ of uncompacted waste generated (rounded up).</li>
+          <li><strong>Space:</strong> Requires 1m² of storage floor area per 240L bin.</li>
+        </ul>
+        
+        <hr class="modal-divider" />
+        
+        <p>
+          Built by <strong>Peter le Roux</strong>.<br />
+          For more tools and insights, visit <a href="https://peterleroux.co.za" target="_blank" rel="noopener noreferrer">peterleroux.co.za</a>.
+        </p>
+        <p>
+          Want to build tools like this yourself? Check out my courses on <a href="https://peterleroux.co.za/automation/" target="_blank" rel="noopener noreferrer">Automation for AEC Professionals</a>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Initialize icons
+    lucide.createIcons();
+
+    // Data Constants
+    const GENERATION_FACTORS = {
+      'area-factory': { label: 'Factory', factor: 0.472707 },
+      'area-warehouse': { label: 'Warehouse', factor: 0.379058 },
+      'area-residential': { label: 'Residential', factor: 0.1425 },
+      'area-offices': { label: 'Offices', factor: 0.2258 },
+      'area-shops': { label: 'Shops', factor: 0.92353 },
+    };
+
+    // DOM Elements
+    const inputErf = document.getElementById('input-erf');
+    const inputTownship = document.getElementById('input-township');
+    const inputActual = document.getElementById('input-actual');
+    const areaInputs = document.querySelectorAll('.area-input');
+
+    const projectOverview = document.getElementById('project-overview');
+    const projectText = document.getElementById('project-text');
+    
+    const breakdownList = document.getElementById('breakdown-list');
+    const outVolume = document.getElementById('out-volume');
+    const outBins = document.getElementById('out-bins');
+    const outReqArea = document.getElementById('out-req-area');
+    const outActualArea = document.getElementById('out-actual-area');
+
+    const complianceBox = document.getElementById('compliance-box');
+    const complianceLabel = document.getElementById('compliance-label');
+    const complianceValue = document.getElementById('compliance-value');
+
+    // State Variables
+    let requiredArea = 0;
+
+    // Calculation Logic
+    function calculate() {
+      let totalVolume = 0;
+      let breakdownsHTML = '';
+
+      // Process areas
+      areaInputs.forEach(input => {
+        const val = parseFloat(input.value);
+        if (!isNaN(val) && val > 0) {
+          const config = GENERATION_FACTORS[input.id];
+          const volume = (config.factor * val) / 100;
+          totalVolume += volume;
+          
+          breakdownsHTML += `
+            <div class="breakdown-row">
+              <span>${config.label} (${val} m²)</span>
+              <span>${volume.toFixed(3)} m³/week</span>
+            </div>
+          `;
+        }
+      });
+
+      // Update Breakdown UI
+      if (breakdownsHTML === '') {
+        breakdownList.innerHTML = `<p class="empty-state">Enter floor areas to see breakdown</p>`;
+      } else {
+        breakdownList.innerHTML = breakdownsHTML;
+      }
+
+      // Calculations
+      const totalBins = Math.ceil(totalVolume * 4);
+      requiredArea = totalBins;
+
+      // Update basic outputs
+      outVolume.textContent = totalVolume.toFixed(2);
+      outBins.textContent = totalBins;
+      outReqArea.textContent = requiredArea;
+
+      updateComplianceUI();
+    }
+
+    function updateComplianceUI() {
+      const actualVal = inputActual.value.trim();
+      
+      if (actualVal === '') {
+        outActualArea.textContent = '0';
+        
+        // Reset to Awaiting Input state
+        complianceBox.className = 'summary-box solid no-print';
+        complianceBox.style.color = 'var(--text-muted)';
+        complianceLabel.textContent = 'Status';
+        complianceValue.innerHTML = '<span style="font-size: 1.125rem;">Awaiting Input</span>';
+      } else {
+        const actualNum = parseFloat(actualVal);
+        outActualArea.textContent = actualVal;
+        
+        const isPass = actualNum >= requiredArea;
+        
+        // Update box classes
+        complianceBox.className = `summary-box ${isPass ? 'pass' : 'fail'}`;
+        complianceBox.style.color = ''; // remove muted inline style
+        
+        complianceLabel.textContent = isPass ? 'Requirements Met' : 'Insufficient Area';
+        
+        const iconName = isPass ? 'check-circle' : 'x-circle';
+        const statusText = isPass ? 'PASS' : 'FAIL';
+        
+        complianceValue.innerHTML = `
+          <i data-lucide="${iconName}" width="24" height="24"></i>
+          ${statusText}
+        `;
+        
+        // re-initialize the newly inserted icon
+        lucide.createIcons();
+      }
+    }
+
+    function updateProjectText() {
+      const erf = inputErf.value.trim();
+      const township = inputTownship.value.trim();
+      
+      if (erf || township) {
+        projectOverview.style.display = 'block';
+        let text = '';
+        if (erf) text += `Erf ${erf}`;
+        if (erf && township) text += ', ';
+        if (township) text += township;
+        projectText.textContent = text;
+      } else {
+        projectOverview.style.display = 'none';
+      }
+    }
+
+    // Event Listeners
+    inputErf.addEventListener('input', updateProjectText);
+    inputTownship.addEventListener('input', updateProjectText);
+    inputActual.addEventListener('input', updateComplianceUI);
+    
+    areaInputs.forEach(input => {
+      input.addEventListener('input', calculate);
+    });
+
+    // PDF Download
+    const btnDownload = document.getElementById('btn-download');
+    btnDownload.addEventListener('click', () => {
+      if (!window.html2pdf) {
+        alert("PDF engine is still loading. Please try again in a moment.");
+        return;
+      }
+
+      const element = document.getElementById('contentRef');
+      
+      // Get input values
+      const erfStr = inputErf.value.trim();
+      const townshipStr = inputTownship.value.trim();
+      
+      // Format today's date as YYYYMMDD
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+      const dateStr = `${yyyy}${mm}${dd}`;
+
+      // Combine parts, ignoring any empty fields, to create the filename
+      const filenameParts = [erfStr, townshipStr, 'Refuse Calculation', dateStr].filter(Boolean);
+      const filename = `${filenameParts.join(' ')}.pdf`;
+
+      const opt = {
+        margin:       5, 
+        filename:     filename,
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2, useCORS: true, windowWidth: 1200 }, 
+        jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      };
+
+      window.html2pdf().set(opt).from(element).save();
+    });
+
+    // Modal Logic
+    const modal = document.getElementById('help-modal');
+    const btnHelp = document.getElementById('btn-help');
+    const btnCloseHelp = document.getElementById('btn-close-help');
+
+    btnHelp.addEventListener('click', () => {
+      modal.classList.add('active');
+    });
+
+    btnCloseHelp.addEventListener('click', () => {
+      modal.classList.remove('active');
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        modal.classList.remove('active');
+      }
+    });
+
+  </script>
+</body>
+</html>
